@@ -1,0 +1,77 @@
+# Ralf: ralph-wiggum loop for OpenCode in a network sandbox.
+# Configure via .env (see .env.example). Start with: docker compose up --build
+name: ralf-${RALF_INSTANCE:-default}
+
+x-ubuntu: &ubuntu
+  UBUNTU_VERSION: ${UBUNTU_VERSION:-24.04}
+
+services:
+  sandbox:
+    build:
+      context: ./sandbox
+      args: *ubuntu
+    restart: unless-stopped
+    environment:
+      RALF_UPSTREAM_URL: ${RALF_UPSTREAM_URL:?set RALF_UPSTREAM_URL in .env}
+      RALF_UPSTREAM_API_KEY: ${RALF_UPSTREAM_API_KEY:-}
+      RALF_MAX_BUDGET: ${RALF_MAX_BUDGET:-5000000}
+      RALF_TOKENS_PER_MINUTE: ${RALF_TOKENS_PER_MINUTE:-150000}
+      RALF_RESUME_FRACTION: ${RALF_RESUME_FRACTION:-1.0}
+      RALF_COOLDOWN_STATUSES: ${RALF_COOLDOWN_STATUSES:-502}
+      RALF_INJECT_STREAM_USAGE: ${RALF_INJECT_STREAM_USAGE:-true}
+      RALF_REQUEST_TIMEOUT: ${RALF_REQUEST_TIMEOUT:-1800}
+      RALF_LOG_LEVEL: ${RALF_LOG_LEVEL:-INFO}
+      APT_ALLOWED_DOMAINS: ${APT_ALLOWED_DOMAINS:-archive.ubuntu.com security.ubuntu.com ports.ubuntu.com}
+    volumes:
+      - sandbox-state:/data
+    ports:
+      # Status page for the host only: curl localhost:4000/ralf/status
+      - "127.0.0.1:${RALF_STATUS_PORT:-4000}:4000"
+    networks:
+      - internal
+      - egress
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  agent:
+    build:
+      context: ./agent
+      args:
+        <<: *ubuntu
+        OPENCODE_VERSION: ${OPENCODE_VERSION:-1.19.6}
+        RALF_UID: ${RALF_UID:-1000}
+        RALF_GID: ${RALF_GID:-1000}
+    restart: on-failure
+    depends_on:
+      sandbox:
+        condition: service_healthy
+    environment:
+      RALF_MODEL: ${RALF_MODEL:?set RALF_MODEL in .env}
+      RALF_MODEL_CONTEXT: ${RALF_MODEL_CONTEXT:-128000}
+      RALF_MODEL_OUTPUT: ${RALF_MODEL_OUTPUT:-16384}
+      RALF_README: ${RALF_README:-readme.md}
+      RALF_PROGRESS: ${RALF_PROGRESS:-progress.md}
+      RALF_DONE_MARKER: "${RALF_DONE_MARKER:-RALF_STATUS: DONE}"
+      RALF_MAX_ITERATIONS: ${RALF_MAX_ITERATIONS:-0}
+      RALF_CONTINUE_SESSION: ${RALF_CONTINUE_SESSION:-true}
+      RALF_ERROR_BACKOFF: ${RALF_ERROR_BACKOFF:-60}
+      RALF_MAX_CONSECUTIVE_ERRORS: ${RALF_MAX_CONSECUTIVE_ERRORS:-10}
+      APT_MIRROR_URL: ${APT_MIRROR_URL:-}
+      GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:-ralf}
+      GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:-ralf@localhost}
+    volumes:
+      - ${RALF_PROJECT_DIR:?set RALF_PROJECT_DIR in .env}:/workspace
+      # The task description is read-only for the agent.
+      - ${RALF_PROJECT_DIR}/${RALF_README:-readme.md}:/workspace/${RALF_README:-readme.md}:ro
+      - opencode-data:/home/ralf/.local/share/opencode
+    networks:
+      - internal   # internal only: no route to anything but the sandbox
+
+networks:
+  internal:
+    internal: true
+  egress: {}
+
+volumes:
+  sandbox-state:
+  opencode-data:
