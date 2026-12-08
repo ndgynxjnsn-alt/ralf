@@ -6,6 +6,13 @@ set -euo pipefail
 APT_ALLOWED_DOMAINS="${APT_ALLOWED_DOMAINS:-archive.ubuntu.com security.ubuntu.com ports.ubuntu.com}"
 APT_PROXY_PORT="${APT_PROXY_PORT:-3128}"
 
+# Company CA certificates: same approach as the official Temurin image
+# (copy /certificates/* into the system store and run update-ca-certificates).
+if [ -d /certificates ] && [ "$(ls -A /certificates 2>/dev/null)" ]; then
+  cp -La /certificates/* /usr/local/share/ca-certificates/
+  update-ca-certificates
+fi
+
 # Domains are matched as suffixes (".archive.ubuntu.com" also covers de.archive.ubuntu.com).
 acl_domains=""
 for d in $APT_ALLOWED_DOMAINS; do acl_domains+=" .${d#.}"; done

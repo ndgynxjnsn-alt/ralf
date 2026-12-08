@@ -8,6 +8,9 @@ RUN apt-get update \
 
 COPY ralf_proxy.py /opt/ralf/ralf_proxy.py
 COPY entrypoint.sh /opt/ralf/entrypoint.sh
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_DIR=/etc/ssl/certs \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 RUN chmod +x /opt/ralf/entrypoint.sh && mkdir -p /data
 
 EXPOSE 4000 3128

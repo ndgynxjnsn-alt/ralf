@@ -29,6 +29,38 @@ OpenAI-compatible endpoint, inside a network sandbox with a token budget.
     continues the session. State survives restarts (`sandbox-state` volume).
   * squid allows only `APT_ALLOWED_DOMAINS` (24.04 and 26.04 share the same mirrors).
 
+## Toolchains in the agent
+
+Installed the way the official images do it (steps copied from their Dockerfiles,
+linked in [agent/Dockerfile](agent/Dockerfile); update versions by copying from there):
+
+| Tool | Version | Source |
+|---|---|---|
+| Java | Temurin 21 (`/opt/java/openjdk`) | `eclipse-temurin` (Ubuntu noble) |
+| Node.js | 26 (`/usr/local`) | `node:26` |
+| Python | 3.16 (`/usr/local`, built from source; `python3`) | `python:3.16-rc` |
+
+Python 3.16 is still a pre-release (currently 3.16.0a2). On Ubuntu 24.04 there is no
+`libmpdec-dev`, so `decimal` uses the pure-Python implementation; with
+`UBUNTU_VERSION=26.04` the C version is built.
+
+## Company CA certificates
+
+Put PEM `*.crt` files (`-----BEGIN CERTIFICATE-----`, several per file allowed) into
+`./certs` (or point `RALF_CERTS_DIR` elsewhere). At start:
+
+* **agent**: Temurin's unmodified CA entrypoint
+  ([agent/__cacert_entrypoint.sh](agent/__cacert_entrypoint.sh)) imports them into the
+  JVM truststore (`$JAVA_HOME/lib/security/cacerts`, password `changeit`) and the
+  system store (`update-ca-certificates`). Python, pip, requests, curl and Node are
+  pointed at the system bundle via `SSL_CERT_FILE`, `SSL_CERT_DIR`,
+  `REQUESTS_CA_BUNDLE`, `PIP_CERT`, `CURL_CA_BUNDLE` and `NODE_EXTRA_CA_CERTS`.
+* **sandbox**: added to the system store, so the proxy trusts an HTTPS upstream
+  signed by the company CA.
+
+Note: Python 3.13+ verifies strictly; a CA certificate without a `keyUsage`
+extension is rejected by Python (but not by Java/Node/curl).
+
 ## Usage
 
 1. Prepare the project folder: a `readme.md` describing the task, which **links
@@ -66,4 +98,5 @@ All variables are listed with defaults in [.env.example](.env.example). Key ones
 | `APT_ALLOWED_DOMAINS` | Ubuntu archive/security/ports | squid allow-list (suffix match) |
 | `APT_MIRROR_URL` | empty | Rewrite agent apt sources to this mirror |
 | `UBUNTU_VERSION` | 24.04 | Base image for both containers |
+| `RALF_CERTS_DIR` | ./certs | Company CA `*.crt` files |
 | `OPENCODE_VERSION` | 1.19.6 | Installed at build time |

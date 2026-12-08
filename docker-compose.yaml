@@ -24,6 +24,7 @@ services:
       APT_ALLOWED_DOMAINS: ${APT_ALLOWED_DOMAINS:-archive.ubuntu.com security.ubuntu.com ports.ubuntu.com}
     volumes:
       - sandbox-state:/data
+      - ${RALF_CERTS_DIR:-./certs}:/certificates:ro
     ports:
       # Status page for the host only: curl localhost:4000/ralf/status
       - "127.0.0.1:${RALF_STATUS_PORT:-4000}:4000"
@@ -64,6 +65,8 @@ services:
       # The task description is read-only for the agent.
       - ${RALF_PROJECT_DIR}/${RALF_README:-readme.md}:/workspace/${RALF_README:-readme.md}:ro
       - opencode-data:/home/ralf/.local/share/opencode
+      # Company CA certificates (*.crt, PEM); imported at start (system store + JVM).
+      - ${RALF_CERTS_DIR:-./certs}:/certificates:ro
     networks:
       - internal   # internal only: no route to anything but the sandbox
 

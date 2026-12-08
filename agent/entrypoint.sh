@@ -28,6 +28,13 @@ log() { echo "[ralf-agent $(date -u +%FT%TZ)] $*"; }
 
 # --- one-time setup ---------------------------------------------------------
 setup() {
+  # Company CA certificates (/certificates/*.crt): Temurin's script, run as root, adds them
+  # to the JVM truststore and the system bundle that Python/Node/curl are pointed at.
+  if [[ -n "${USE_SYSTEM_CA_CERTS:-}" ]] && compgen -G "/certificates/*.crt" >/dev/null; then
+    log "installing CA certificates: $(cd /certificates && echo *.crt)"
+    sudo env USE_SYSTEM_CA_CERTS=1 JAVA_HOME="$JAVA_HOME" PATH="$PATH" /__cacert_entrypoint.sh true
+  fi
+
   printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$APT_PROXY" "$APT_PROXY" \
     | sudo tee /etc/apt/apt.conf.d/01ralf-proxy >/dev/null
   if [[ -n "${APT_MIRROR_URL:-}" ]]; then
